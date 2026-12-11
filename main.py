@@ -51,6 +51,6 @@ plt.show()                               # garde les fenêtres ouvertes jusqu'à
 
 # mne.set_log_level("WARNING")
 # for s in range(1, 110):
-#     r = mne.io.read_raw_edf(eegbci.load_data(subjects=s, runs=[4])[0])
+#     r = mne.io.read_raw_edf(eegbci.load_data(subjects=s, runs=[4], path=DATA_DIR, update_path=False)[0])
 #     if r.info["sfreq"] != 160:
 #         print(s, r.info["sfreq"], r.times[-1])
