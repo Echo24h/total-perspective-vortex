@@ -1,15 +1,17 @@
 """
 Prétraitement des données EEG (partie V.1.1 du sujet).
 
-Ce module fournit deux fonctions réutilisables par mybci.py :
-  - load_raw   : charge et assemble les runs d'un sujet en un seul enregistrement propre
-  - filter_raw : garde uniquement la bande de fréquences utile à l'imagerie motrice
+Ce module fournit trois fonctions réutilisables par mybci.py :
+  - load_raw    : charge et assemble les runs d'un sujet en un seul enregistrement propre
+  - filter_raw  : garde uniquement la bande de fréquences utile à l'imagerie motrice
+  - make_epochs : découpe le signal continu en essais étiquetés (X, y) pour le machine learning
 
 Lancé directement (python preprocess.py), il affiche la comparaison avant / après filtrage.
 """
 
 from pathlib import Path
 
+import numpy as np
 import matplotlib.pyplot as plt
 import mne
 from mne.datasets import eegbci
@@ -73,10 +75,44 @@ def filter_raw(raw: mne.io.BaseRaw, l_freq: float = 8., h_freq: float = 30.) -> 
     return raw.copy().filter(l_freq, h_freq, fir_design="firwin", skip_by_annotation="edge")
 
 
+def make_epochs(raw: mne.io.BaseRaw, tmin: float = -1., tmax: float = 4.) -> mne.Epochs:
+    """Découpe une fenêtre [tmin, tmax] autour de chaque essai T1 / T2.
+
+    Passe d'un signal continu (n_canaux, n_temps) à un ensemble d'essais (n_epochs, n_canaux, n_temps_epoch),
+    chacun étiqueté par sa classe : c'est le format attendu par scikit-learn (X, y).
+
+    tmin / tmax sont RELATIFS au début de chaque essai : la fenêtre va de onset + tmin à onset + tmax.
+    Par défaut -1 → 4 s : 1 s de repos avant la consigne (utile pour visualiser la transition),
+    puis la tâche (qui dure 4,1 s, on s'arrête avant pour ne pas déborder sur le repos suivant).
+    """
+    # Annotations (texte, en secondes) → events (tableau numpy [échantillon, 0, code]).
+    # event_id sert de filtre : seules T1 et T2 deviennent des events ;
+    # T0 (repos) et les jonctions "BAD/EDGE boundary" sont ignorés.
+    events, event_id = mne.events_from_annotations(raw, event_id=dict(T1=1, T2=2))
+
+    # Découpe d'une fenêtre autour de chaque event.
+    #   picks="eeg"   : uniquement les canaux EEG
+    #   baseline=None : pas de soustraction de la moyenne pré-stimulus (utile pour les potentiels évoqués,
+    #                   pas pour une mesure de puissance dans une bande déjà filtrée)
+    #   preload=True  : charge les données en mémoire (nécessaire pour get_data / crop)
+    # Les epochs qui chevauchent une annotation "BAD boundary" (jonction entre runs) ou qui dépassent
+    # la fin de l'enregistrement sont rejetées automatiquement.
+    epochs = mne.Epochs(raw, events, event_id, tmin=tmin, tmax=tmax,
+                        picks="eeg", baseline=None, preload=True)
+    return epochs
+
+
 if __name__ == "__main__":
     # Sujet 4, runs 4/8/12 = imagerie motrice poing gauche (T1) / poing droit (T2), soit environ 45 essais.
     raw = load_raw(subject=4, runs=[4, 8, 12])
     raw_filt = filter_raw(raw)
+
+    # --- Epochs : du signal continu aux essais étiquetés ---
+    epochs = make_epochs(raw_filt)
+    X = epochs.get_data()      # (n_epochs, n_canaux, n_temps) en volts : les données pour sklearn
+    y = epochs.events[:, -1]   # dernière colonne des events = code de classe (1 = T1, 2 = T2)
+    print(epochs)
+    print("X :", X.shape, " y :", y.shape, " classes :", np.unique(y, return_counts=True))
 
     # --- Spectre de puissance (PSD) avant / après ---
     # Côte à côte et sur la même échelle verticale (sharey=True) : sans ça, chaque axe serait ajusté
