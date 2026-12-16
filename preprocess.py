@@ -5,8 +5,11 @@ Ce module fournit trois fonctions réutilisables par mybci.py :
   - load_raw    : charge et assemble les runs d'un sujet en un seul enregistrement propre
   - filter_raw  : garde uniquement la bande de fréquences utile à l'imagerie motrice
   - make_epochs : découpe le signal continu en essais étiquetés (X, y) pour le machine learning
+et une fonction de visualisation :
+  - plot_class_psd : compare la puissance des classes T1 / T2 sur C3 et C4 (vérification de l'ERD)
 
-Lancé directement (python preprocess.py), il affiche la comparaison avant / après filtrage.
+Lancé directement (python preprocess.py), il affiche la comparaison avant / après filtrage
+et la comparaison T1 / T2 sur C3 et C4.
 """
 
 from pathlib import Path
@@ -102,6 +105,45 @@ def make_epochs(raw: mne.io.BaseRaw, tmin: float = -1., tmax: float = 4.) -> mne
     return epochs
 
 
+def plot_class_psd(epochs: mne.Epochs, channels=("C3", "C4"), tmin: float = 0.5, tmax: float = 4.):
+    """Compare la PSD moyenne des essais T1 et T2 sur quelques canaux.
+
+    Sert à vérifier l'ERD (désynchronisation) : imaginer une main fait BAISSER la puissance mu/beta
+    sur le cortex moteur opposé (C3 = gauche → main droite ; C4 = droite → main gauche).
+    Pour les runs 4/8/12 (T1 = poing gauche, T2 = poing droit), on attend :
+      - sur C3 : T2 plus bas que T1
+      - sur C4 : T1 plus bas que T2
+    L'effet est faible (~0,5 dB) : les courbes sont proches, il faut regarder laquelle passe au-dessus.
+    """
+    fig, axes = plt.subplots(1, len(channels), figsize=(12, 4), sharey=True)
+    for cond, color in [("T1", "tab:blue"), ("T2", "tab:red")]:
+        # PSD de chaque essai de la classe `cond`, uniquement :
+        #   - sur les canaux demandés (picks)
+        #   - entre 5 et 35 Hz (un peu de marge autour de la bande 8–30 Hz pour voir les bords du filtre)
+        #   - sur la fenêtre [tmin, tmax] : pendant la tâche, sans le repos avant ni la réaction visuelle
+        # → psd : (n_essais, n_canaux, n_freqs), en V²/Hz ; freqs : (n_freqs,)
+        psd, freqs = epochs[cond].compute_psd(
+            picks=list(channels), fmin=5., fmax=35., tmin=tmin, tmax=tmax
+        ).get_data(return_freqs=True)
+
+        # Moyenne sur les essais (axe 0) → (n_canaux, n_freqs) : la PSD "typique" de la classe.
+        # Puis passage en dB (échelle log) : rend lisibles des puissances qui varient sur des ordres de grandeur,
+        # et une différence en dB correspond à un RAPPORT de puissance (+3 dB ≈ ×2).
+        psd_db = 10 * np.log10(psd.mean(axis=0))
+
+        for i, ch in enumerate(channels):
+            axes[i].plot(freqs, psd_db[i], color=color, label=f"{cond} ({len(epochs[cond])} essais)")
+
+    for ax, ch in zip(axes, channels):
+        ax.set_title(ch)
+        ax.set_xlabel("fréquence (Hz)")
+        ax.axvspan(8, 30, color="green", alpha=0.1)  # bande mu + beta
+        ax.legend()
+    axes[0].set_ylabel("puissance (dB re 1 V²/Hz)")
+    fig.suptitle(f"PSD moyenne par classe, fenêtre {tmin}–{tmax} s")
+    return fig
+
+
 if __name__ == "__main__":
     # Sujet 4, runs 4/8/12 = imagerie motrice poing gauche (T1) / poing droit (T2), soit environ 45 essais.
     raw = load_raw(subject=4, runs=[4, 8, 12])
@@ -113,6 +155,9 @@ if __name__ == "__main__":
     y = epochs.events[:, -1]   # dernière colonne des events = code de classe (1 = T1, 2 = T2)
     print(epochs)
     print("X :", X.shape, " y :", y.shape, " classes :", np.unique(y, return_counts=True))
+
+    # --- Différence entre classes sur le cortex moteur (C3 / C4) ---
+    plot_class_psd(epochs)
 
     # --- Spectre de puissance (PSD) avant / après ---
     # Côte à côte et sur la même échelle verticale (sharey=True) : sans ça, chaque axe serait ajusté
