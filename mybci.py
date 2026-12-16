@@ -37,17 +37,14 @@ def get_data(subject: int, runs: list[int], tmin: float = 0.5, tmax: float = 4.)
     raw = filter_raw(raw)           # même forme, seules les fréquences 8–30 Hz sont conservées
     epochs = make_epochs(raw)       # Epochs : (45 essais, 64 canaux, 801 échantillons) = -1 → 4 s
 
-    # X : tableau numpy à 3 dimensions, en VOLTS (float64)
-    #     (n_essais, n_canaux, n_temps) = (45, 64, 561) avec la fenêtre 0.5 → 4 s : (4 - 0.5) × 160 + 1 = 561
-    #       X[i]        = l'essai i : 64 lignes (canaux) × 561 colonnes (instants, un toutes les 6,25 ms)
-    #       X[i, c]     = le signal du canal c pendant l'essai i (561 valeurs)
-    #       X[i, c, t]  = une seule tension (de l'ordre de 1e-5 V, soit quelques µV)
-    # .copy() : crop() modifie sur place ; on garde les epochs complètes intactes.
-    X = epochs.copy().crop(tmin, tmax).get_data()
-    # y : tableau numpy à 1 dimension, (n_essais,) = (45,), entiers 1 ou 2
-    #     y[i] = la classe de l'essai X[i] (1 = T1, 2 = T2), dans l'ordre chronologique, ex. [1 2 1 2 1 2 2 1 ...]
-    # epochs.events : (n_essais, 3) = [position en échantillons, 0, code de classe] pour chaque essai
-    #     [:, -1] = toutes les lignes, dernière colonne → les codes de classe
+    # X : 45 essais × 64 canaux × 561 instants (0.5 → 4 s à 160 Hz), en volts
+    #   X[0]        → l'essai n°0 (64 × 561)
+    #   X[0, 2]     → canal FC1 de l'essai n°0 (561 valeurs)
+    #   X[0, 2, 10] → une tension
+    X = epochs.copy().crop(tmin, tmax).get_data()   # copy() : crop() modifie sur place
+
+    # y : la classe de chaque essai, ex. [1 2 1 2 ...] (1 = T1, 2 = T2) → y[i] va avec X[i]
+    # events = [[position, 0, classe], ...] ; [:, -1] = dernière colonne
     y = epochs.events[:, -1]
 
     return X, y
