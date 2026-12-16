@@ -91,8 +91,10 @@ if __name__ == "__main__":
 
     # --- Signal temporel avant / après ---
     # 10 s affichées, 20 canaux à la fois, échelle verticale automatique.
-    # show=False (et pas block=True) : toutes les fenêtres s'ouvrent ensemble au plt.show() final.
-    raw.plot(duration=10, n_channels=20, scalings="auto", title="Signal brut", show=False)
-    raw_filt.plot(duration=10, n_channels=20, scalings="auto", title="Signal filtré 8–30 Hz", show=False)
+    # Ces fenêtres utilisent mne-qt-browser (fenêtres Qt, pas des figures matplotlib) : plt.show() ne les
+    # affiche PAS, il faut donc les ouvrir tout de suite (show=True, par défaut). block=False : le script
+    # continue sans attendre leur fermeture ; c'est le plt.show() final qui les garde ouvertes.
+    raw.plot(duration=10, n_channels=20, scalings="auto", title="Signal brut", block=False)
+    raw_filt.plot(duration=10, n_channels=20, scalings="auto", title="Signal filtré 8–30 Hz", block=False)
 
     plt.show()  # affiche toutes les fenêtres et attend qu'on les ferme
