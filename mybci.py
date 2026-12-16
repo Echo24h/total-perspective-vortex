@@ -32,13 +32,24 @@ def get_data(subject: int, runs: list[int], tmin: float = 0.5, tmax: float = 4.)
     Ces secondes inutiles dilueraient la différence de variance que le CSP cherche.
     """
     # Signal continu des runs concaténés → filtré 8–30 Hz → découpé en essais T1 / T2.
-    raw = load_raw(subject, runs)
-    raw = filter_raw(raw)
-    epochs = make_epochs(raw)
+    # (exemple : sujet 4, runs 4/8/12, à 160 Hz)
+    raw = load_raw(subject, runs)   # Raw : (64 canaux, 59 040 échantillons) = 3 runs × 123 s × 160 Hz
+    raw = filter_raw(raw)           # même forme, seules les fréquences 8–30 Hz sont conservées
+    epochs = make_epochs(raw)       # Epochs : (45 essais, 64 canaux, 801 échantillons) = -1 → 4 s
 
+    # X : tableau numpy à 3 dimensions, en VOLTS (float64)
+    #     (n_essais, n_canaux, n_temps) = (45, 64, 561) avec la fenêtre 0.5 → 4 s : (4 - 0.5) × 160 + 1 = 561
+    #       X[i]        = l'essai i : 64 lignes (canaux) × 561 colonnes (instants, un toutes les 6,25 ms)
+    #       X[i, c]     = le signal du canal c pendant l'essai i (561 valeurs)
+    #       X[i, c, t]  = une seule tension (de l'ordre de 1e-5 V, soit quelques µV)
     # .copy() : crop() modifie sur place ; on garde les epochs complètes intactes.
-    X = epochs.copy().crop(tmin, tmax).get_data()   # signaux : (n_essais, n_canaux, n_temps)
-    y = epochs.events[:, -1]                        # classes : dernière colonne des events (1 = T1, 2 = T2)
+    X = epochs.copy().crop(tmin, tmax).get_data()
+    # y : tableau numpy à 1 dimension, (n_essais,) = (45,), entiers 1 ou 2
+    #     y[i] = la classe de l'essai X[i] (1 = T1, 2 = T2), dans l'ordre chronologique, ex. [1 2 1 2 1 2 2 1 ...]
+    # epochs.events : (n_essais, 3) = [position en échantillons, 0, code de classe] pour chaque essai
+    #     [:, -1] = toutes les lignes, dernière colonne → les codes de classe
+    y = epochs.events[:, -1]
+
     return X, y
 
 
