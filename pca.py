@@ -1,11 +1,12 @@
 """
-Réduction de dimension écrite à la main (partie V.1.3 du sujet).
+PCA écrite à la main (partie V.1.3 du sujet) : échauffement avant le CSP.
 
-  - MyPCA : échauffement, pour valider la méthode (covariance → vecteurs propres → projection)
-            en se comparant à sklearn.decomposition.PCA
-  - MyCSP : (à venir) la version adaptée à l'EEG, qui utilise les classes
+  - MyPCA : covariance → vecteurs propres → projection, validée en se comparant à sklearn.decomposition.PCA
+            (le CSP, qui utilise les classes, est dans csp.py)
 
 Fonctions numpy autorisées par le sujet : covariance (np.cov) et valeurs / vecteurs propres (np.linalg.eigh).
+
+Lancer : python pca.py   (vérifie que MyPCA donne le même résultat que sklearn)
 """
 
 import numpy as np
@@ -87,12 +88,23 @@ class MyPCA(BaseEstimator, TransformerMixin):
         #                 λ = 0.5  λ = 4.5
         eigvals, eigvecs = np.linalg.eigh(C)
 
-        # 4. Garder les n_components directions de plus grande variance.
-        #    ex. order = [1, 0] (λ = 4.5 d'abord)  →  W = [[0.707],    la diagonale,
-        #                                                   [0.707]]    4.5 / (4.5 + 0.5) = 90 % de la variance
-        order = np.argsort(eigvals)[::-1]               # indices du plus grand λ au plus petit
+        # 4. Garder les n_components directions de plus grande variance (eigh les range du plus petit λ au plus grand).
+        #
+        #    argsort renvoie les POSITIONS qui trieraient les valeurs (pas les valeurs) ; [::-1] inverse l'ordre.
+        #    On trie des positions pour réordonner ENSEMBLE les λ et leurs vecteurs (colonnes de eigvecs).
+        #    ex. eigvals = [0.5, 4.5]  →  argsort = [0, 1]  →  inversé : order = [1, 0]  (la position 1 d'abord)
+        order = np.argsort(eigvals)[::-1]
+
+        #    λ réordonnés, puis les n_components premiers. ex. eigvals[[1, 0]] = [4.5, 0.5]  →  [:1] = [4.5]
+        #    (information seulement : la variance gardée, ici 4.5 / (4.5 + 0.5) = 90 %)
         self.explained_variance_ = eigvals[order][:self.n_components]
-        self.components_ = eigvecs[:, order[:self.n_components]]   # W : (n_features, n_components)
+
+        #    W = les colonnes de eigvecs aux meilleures positions. [:, ...] = toutes les lignes, ces colonnes-là.
+        #    ex. order[:1] = [1]  →  eigvecs[:, [1]] = [[0.707],   la diagonale
+        #                                               [0.707]]   forme (n_features, n_components) = (2, 1)
+        self.components_ = eigvecs[:, order[:self.n_components]]
+
+        # Convention sklearn : fit renvoie l'objet lui-même (permet MyPCA().fit(X).transform(X) et le Pipeline).
         return self
 
     def transform(self, X):

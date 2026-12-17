@@ -1,5 +1,5 @@
 """
-Démo : la PCA étape par étape, en graphiques, sur l'exemple des commentaires de csp.py.
+Démo : la PCA étape par étape, en graphiques, sur l'exemple des commentaires de pca.py.
 
 5 essais, 2 canaux (C3, C4) :
     X = [[1, 2], [2, 1], [3, 4], [4, 3], [5, 5]]
@@ -13,8 +13,8 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # pour importer csp.py depuis demos/
-from csp import MyPCA  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # pour importer pca.py depuis demos/
+from pca import MyPCA  # noqa: E402
 
 X = np.array([[1, 2], [2, 1], [3, 4], [4, 3], [5, 5]], dtype=float)
 labels = [f"essai {i}" for i in range(len(X))]
@@ -33,7 +33,7 @@ proj = Xc @ w1            # position de chaque essai le long du grand axe
 plt.rcParams.update({"font.size": 9})
 # layout="constrained" : matplotlib réorganise les marges quand la fenêtre change de taille (pas de chevauchement)
 fig, axes = plt.subplots(2, 2, figsize=(10, 9), layout="constrained")
-fig.suptitle("La PCA en 4 étapes (exemple de csp.py)", fontsize=12)
+fig.suptitle("La PCA en 4 étapes (exemple de pca.py)", fontsize=12)
 
 
 def setup(ax, title, lim):
