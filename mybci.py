@@ -51,7 +51,10 @@ def get_data(subject: int, runs: list[int], tmin: float = 0.5, tmax: float = 4.)
 
 
 def build_pipeline() -> Pipeline:
-    """CSP (réduction de dimension) puis LDA (classification).
+    """Renvoie un modèle CSP + LDA VIDE (non entraîné) : une recette, pas encore un modèle qui a appris.
+
+    Le pipeline EST le modèle : il s'utilise comme n'importe quel modèle sklearn (fit, predict).
+    Le fit est fait ailleurs : par cross_val_score (évaluation), ou par nous en phase 5 (mode train).
 
     - CSP(n_components=4, log=True) : apprend 4 combinaisons d'électrodes (filtres spatiaux) dont la puissance
       diffère le plus entre T1 et T2, et renvoie pour chaque essai le log de la variance de ces 4 signaux
@@ -75,10 +78,12 @@ if __name__ == "__main__":
     runs = [4, 8, 12]
     subjects = range(1, 11)
 
-    # Validation croisée : 10 découpages aléatoires train / test.
-    #   test_size=0.2   : 20 % des essais en test, 80 % pour l'entraînement
-    #   Stratified      : chaque découpage garde la proportion T1 / T2 (classes équilibrées en train et en test)
-    #   random_state=42 : mêmes découpages à chaque lancement → résultats comparables d'une version à l'autre
+    # Règle de découpage des essais entre entraînement et test (rien n'est découpé ici : cross_val_score s'en sert).
+    #   n_splits=10     : 10 découpages différents → 10 scores, dont on fait la moyenne (1 seul = trop de hasard)
+    #   test_size=0.2   : à chaque découpage, 20 % des essais en test (9 sur 45), 80 % en entraînement (36)
+    #   Shuffle         : les essais de test sont tirés au hasard, indépendamment à chaque découpage
+    #   Stratified      : chaque découpage garde autant de T1 que de T2 (ex. test = 5 T1 + 4 T2)
+    #   random_state=42 : mêmes tirages à chaque lancement → comparaison équitable entre deux versions du code
     cv = StratifiedShuffleSplit(n_splits=10, test_size=0.2, random_state=42)
 
     # Un modèle INDÉPENDANT par sujet : chaque cerveau est différent (forme de la tête, position des électrodes,
@@ -87,8 +92,11 @@ if __name__ == "__main__":
     for subject in subjects:
         X, y = get_data(subject=subject, runs=runs)
 
-        # Pour chaque découpage : fit du pipeline complet sur le train, puis accuracy sur le test.
-        # Accuracy = proportion d'essais de test bien classés ; on garde la moyenne des 10 découpages.
+        # cross_val_score fait, pour chacun des 10 découpages :
+        #   1. copie neuve du modèle vide
+        #   2. fit sur les 36 essais d'entraînement   ← c'est ici que le modèle apprend
+        #   3. accuracy sur les 9 essais de test (proportion bien classée)
+        # → 10 scores ; le modèle n'a jamais vu ses essais de test (pas de fuite de données).
         scores = cross_val_score(build_pipeline(), X, y, cv=cv)
         subject_scores.append(scores.mean())
         print(f"sujet {subject:3d} : cross_val_score = {scores.mean():.4f}   "
