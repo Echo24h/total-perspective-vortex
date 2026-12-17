@@ -65,8 +65,11 @@ class MyPCA(BaseEstimator, TransformerMixin):
         #    (np.cov divise par n-1 = 4 au lieu de n = 5 : correction statistique, sans effet sur les directions)
         C = np.cov(Xc, rowvar=False)                    # rowvar=False : chaque COLONNE est une variable
 
-        # 3. Vecteurs propres : les directions w que C ne fait pas tourner, seulement étirer : C w = λ w.
-        #    λ = la variance du nuage dans cette direction.
+        # 3. Vecteurs propres : multiplier une flèche w par C donne une nouvelle flèche C·w.
+        #    En général, elle part dans une autre direction (ex. C·[1, 0] = [2.5, 2.0] : elle a tourné).
+        #    Un vecteur propre est une flèche qui GARDE sa direction : C·w est juste w plus long ou plus court.
+        #    → C w = λ w,  λ = le facteur de longueur = la variance du nuage dans cette direction.
+        #    Ces flèches sont les axes du nuage (grand axe, petit axe).
         #    ex. on essaie w = [1, 1] (la diagonale) et w = [-1, 1] (la perpendiculaire) :
         #
         #                         w = [1, 1]                 w = [-1, 1]
