@@ -81,6 +81,14 @@ class MyCSP(BaseEstimator, TransformerMixin):
         self.filters_ = W[:, order[:self.n_components]]      # les meilleures COLONNES de W → (n_canaux, n_components)
         self.eigenvalues_ = lam[order[:self.n_components]]   # les λ correspondants (information)
 
+        # Patterns (pour la visualisation seulement) : OÙ chaque composante apparaît sur la tête.
+        #   filtre  = comment COMBINER les canaux pour extraire la composante (z = Wᵀ x) ; ses poids peuvent
+        #             être bizarres, car il sert aussi à ANNULER le bruit des canaux voisins → difficile à lire.
+        #   pattern = comment la composante se RÉPARTIT sur les canaux (x ≈ A z, avec A = (Wᵀ)⁻¹) → lisible.
+        #   ex. W = [[0, 1], [1, 0]] → A = W (cas simple où filtres et patterns coïncident)
+        A = np.linalg.inv(W.T)                               # (n_canaux, n_canaux), une colonne par composante
+        self.patterns_ = A[:, order[:self.n_components]]     # → (n_canaux, n_components), même ordre que filters_
+
         # Convention sklearn : fit renvoie l'objet lui-même (permet MyCSP().fit(X, y).transform(X) et le Pipeline).
         return self
 
