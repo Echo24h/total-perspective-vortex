@@ -45,8 +45,48 @@ pip install -r requirements.txt
 python preprocess.py        # raw vs filtered signal and PSD, T1 / T2 power on C3 / C4
 python pca.py               # check: hand-written PCA matches scikit-learn
 python csp.py               # compare the hand-written CSP with MNE's CSP (subjects 1–10)
-python mybci.py             # evaluate the pipeline
 ```
+
+Main program, one model per subject:
+
+```bash
+python mybci.py 4 14 train     # subject 4, test run 14: train on the other runs of its group (6, 10),
+                               # print cross-validation scores, save models/S004_R14.joblib
+python mybci.py 4 14 predict   # load that model, classify the 15 trials of run 14 one by one
+python mybci.py                # full mode: 6 experiments x 109 subjects, mean accuracy
+python mybci.py -h             # help
+```
+
+`train` and `predict` take any run from 3 to 14: the run given is the test run, the other two runs of
+the same group (same meaning of `T1` / `T2`) are the training runs. Models are written to `./models/`
+(not versioned).
+
+Example (`predict`):
+
+```
+epoch nb: [prediction] [truth] equal?
+epoch 00: [1] [1] True   (6.6 ms)
+epoch 01: [2] [2] True   (0.8 ms)
+...
+Accuracy: 0.6667
+```
+
+## Results
+
+Full mode (`python mybci.py`): for each subject, a new model is trained on the training runs and scored
+on the test runs, never seen during training.
+
+| Exp. | Task                                   | Train runs   | Test runs | Accuracy   |
+|------|----------------------------------------|--------------|-----------|------------|
+| 0    | execution, left / right                | 3, 7         | 11        | 0.6283     |
+| 1    | imagery, left / right                  | 4, 8         | 12        | 0.6092     |
+| 2    | execution, fists / feet                | 5, 9         | 13        | 0.7813     |
+| 3    | imagery, fists / feet                  | 6, 10        | 14        | 0.6982     |
+| 4    | left / right (execution + imagery)     | 3, 7, 4, 8   | 11, 12    | 0.6495     |
+| 5    | fists / feet (execution + imagery)     | 5, 9, 6, 10  | 13, 14    | 0.7384     |
+|      | **Mean of the 6 experiments**          |              |           | **0.6842** |
+
+Prediction time: under 10 ms per trial (the subject requires under 2 s).
 
 ## Files
 
@@ -55,6 +95,6 @@ python mybci.py             # evaluate the pipeline
 | `preprocess.py` | loading, concatenation, 8–30 Hz filtering, epochs, visualisations      |
 | `pca.py`        | `MyPCA`: hand-written PCA (warm-up)                                     |
 | `csp.py`        | `MyCSP`: hand-written Common Spatial Patterns                           |
-| `mybci.py`      | main program: experiments, train / test split, evaluation              |
+| `mybci.py`      | main program: train / predict / full modes, train / test split          |
 | `demos/`        | teaching demos (filter, PCA, CSP patterns on the scalp)                 |
 | `docs/`         | cheat sheets (EDF, MNE, scikit-learn)                                   |
