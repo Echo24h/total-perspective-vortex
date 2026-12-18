@@ -1,24 +1,24 @@
 """
 Total Perspective Vortex : interface cerveau-machine (programme principal).
 
-Version actuelle (phase 3) : évaluation d'un pipeline de référence CSP (MNE) + LDA (scikit-learn)
-par validation croisée, sur un sujet et un ensemble de runs.
+Version actuelle (phase 4) : évaluation du pipeline MyCSP (notre CSP, csp.py) + LDA (scikit-learn)
+par validation croisée, sur les sujets 1 à 10.
 
 Chaîne complète :
     fichiers .edf → load_raw → filter_raw (8–30 Hz) → make_epochs (-1 → 4 s) → crop (0.5 → 4 s)
     → X (n_essais, n_canaux, n_temps), y (n_essais,)
-    → Pipeline : CSP (64 canaux → 4 features) → LDA (frontière linéaire entre T1 et T2)
+    → Pipeline : MyCSP (64 canaux → 4 features) → LDA (frontière linéaire entre T1 et T2)
 
 Lancer : python mybci.py
 """
 
 import mne
 import numpy as np
-from mne.decoding import CSP
 from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
 from sklearn.model_selection import StratifiedShuffleSplit, cross_val_score
 from sklearn.pipeline import Pipeline
 
+from csp import MyCSP
 from preprocess import filter_raw, load_raw, make_epochs
 
 
@@ -56,17 +56,17 @@ def build_pipeline() -> Pipeline:
     Le pipeline EST le modèle : il s'utilise comme n'importe quel modèle sklearn (fit, predict).
     Le fit est fait ailleurs : par cross_val_score (évaluation), ou par nous en phase 5 (mode train).
 
-    - CSP(n_components=4, log=True) : apprend 4 combinaisons d'électrodes (filtres spatiaux) dont la puissance
-      diffère le plus entre T1 et T2, et renvoie pour chaque essai le log de la variance de ces 4 signaux
-      → (n_essais, 64, n_temps) devient (n_essais, 4).
-      Référence temporaire : à remplacer par notre propre CSP en phase 4.
+    - MyCSP(n_components=4) : notre CSP (csp.py). Apprend 4 combinaisons d'électrodes (filtres spatiaux) dont
+      la puissance diffère le plus entre T1 et T2, et renvoie pour chaque essai le log de la puissance de ces
+      4 signaux → (n_essais, 64, n_temps) devient (n_essais, 4).
+      (remplace mne.decoding.CSP : 0.618 contre 0.611 sur les sujets 1 à 10, cf. python csp.py)
     - LDA : trace une frontière linéaire (un plan) entre T1 et T2 dans cet espace à 4 dimensions.
 
     Dans un Pipeline, fit() entraîne les étapes à la suite (CSP puis LDA) et predict() les applique dans
     le même ordre : le CSP est donc réentraîné à chaque découpage de la validation croisée, sans jamais voir
     les essais de test (pas de fuite de données).
     """
-    pipe = Pipeline([("csp", CSP(n_components=4, log=True)),
+    pipe = Pipeline([("csp", MyCSP(n_components=4)),
                      ("lda", LinearDiscriminantAnalysis())])
     return pipe
 
