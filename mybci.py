@@ -10,11 +10,12 @@ Chaîne complète :
 
 Lancer :
     python mybci.py 4 14 train   → entraîne sur les runs 6 et 10 du sujet 4, sauvegarde models/S004_R14.joblib
-    python mybci.py 4 14 predict → (à venir) classe les essais du run 14 avec ce modèle
+    python mybci.py 4 14 predict → classe les essais du run 14 avec ce modèle
     python mybci.py              → (à venir) les 6 expériences sur les 109 sujets
 """
 
 import argparse
+import time
 from pathlib import Path
 
 import joblib
@@ -147,6 +148,36 @@ def train(subject: int, run: int):
     joblib.dump(pipe, model_path(subject, run))
 
 
+
+def predict(subject: int, run: int):
+    """Mode predict : recharge le modèle de train et classe un par un les essais du run de test.
+
+    ex. predict(4, 14) : modèle appris sur les runs 6 et 10, testé sur les 15 essais du run 14 (jamais vus).
+    """
+    path = model_path(subject, run)
+    if not path.exists():
+        raise SystemExit(f"{path.name} introuvable : lancer d'abord  python mybci.py {subject} {run} train")
+    pipe = joblib.load(path)                 # le pipeline déjà entraîné (filtres CSP + frontière LDA)
+
+    X, y = get_data(subject, [run])          # 15 essais : X (15, 64, 561), y (15,)
+
+    # "Playback" : les essais arrivent un par un, comme en direct.
+    # Chaque prédiction doit tomber moins de 2 s après la fin de l'essai (on mesure son temps).
+    print("epoch nb: [prediction] [truth] equal?")
+    correct = 0
+    for i in range(len(X)):
+        start = time.perf_counter()
+        # X[i:i+1] = un paquet de 1 essai (1, 64, 561) : predict attend un paquet, pas un essai seul.
+        # predict renvoie un tableau de 1 réponse, ex. [2] → [0] la sort.
+        pred = pipe.predict(X[i:i + 1])[0]
+        elapsed = time.perf_counter() - start
+
+        print(f"epoch {i:02d}: [{pred}] [{y[i]}] {pred == y[i]}   ({elapsed * 1000:.1f} ms)")
+        correct += pred == y[i]              # True compte pour 1, False pour 0
+
+    print(f"Accuracy: {correct / len(X):.4f}")
+
+
 if __name__ == "__main__":
     mne.set_log_level("WARNING")  # masque les messages d'info de MNE (lecture EDF, filtre, CSP...)
 
@@ -161,7 +192,7 @@ if __name__ == "__main__":
     if args.mode == "train":
         train(args.subject, args.run)
     elif args.mode == "predict":
-        print("predict : à venir (étape 5.3)")
+        predict(args.subject, args.run)
     elif args.subject is None:
         print("mode complet : à venir (étape 5.4)")
     else:
