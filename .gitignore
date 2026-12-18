@@ -221,3 +221,6 @@ __marimo__/
 
 # EEG dataset (downloaded by MNE)
 data/
+
+# Trained models (written by mybci.py train)
+models/
