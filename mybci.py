@@ -1,8 +1,7 @@
 """
 Total Perspective Vortex : interface cerveau-machine (programme principal).
 
-Pipeline MyCSP (notre CSP, csp.py) + LDA (scikit-learn). Deux modes pour l'instant : train (un sujet, un run)
-et évaluation par validation croisée sur les sujets 1 à 10.
+Pipeline MyCSP (notre CSP, csp.py) + LDA (scikit-learn), un modèle par sujet.
 
 Chaîne complète :
     fichiers .edf → load_raw → filter_raw (8–30 Hz) → make_epochs (-1 → 4 s) → crop (0.5 → 4 s)
@@ -11,10 +10,11 @@ Chaîne complète :
 
 Lancer :
     python mybci.py 4 14 train   → entraîne sur les runs 6 et 10 du sujet 4, sauvegarde models/S004_R14.joblib
-    python mybci.py              → validation croisée sur les sujets 1 à 10
+    python mybci.py 4 14 predict → (à venir) classe les essais du run 14 avec ce modèle
+    python mybci.py              → (à venir) les 6 expériences sur les 109 sujets
 """
 
-import sys
+import argparse
 from pathlib import Path
 
 import joblib
@@ -131,7 +131,9 @@ def train(subject: int, run: int):
     train_runs, _ = split_runs(run)          # 14 → [6, 10]
     X, y = get_data(subject, train_runs)     # environ 30 essais (2 runs × 15)
 
-    # 1. Évaluation : 10 découpages des 30 essais (24 entraînement / 6 test) → 10 scores, par pas de 1/6
+    # 1. Évaluation : 10 découpages des 30 essais (24 entraînement / 6 test) → 10 scores, par pas de 1/6.
+    #    Pour chaque découpage, cross_val_score prend une copie neuve du modèle vide, fait le fit sur les 24,
+    #    puis mesure l'accuracy sur les 6 (jamais vus pendant le fit : pas de fuite de données).
     scores = cross_val_score(build_pipeline(), X, y, cv=CV)
     print(np.round(scores, 4))
     print(f"cross_val_score: {scores.mean():.4f}")
@@ -148,29 +150,19 @@ def train(subject: int, run: int):
 if __name__ == "__main__":
     mne.set_log_level("WARNING")  # masque les messages d'info de MNE (lecture EDF, filtre, CSP...)
 
-    # sys.argv = les mots de la commande, en texte : ["mybci.py", "4", "14", "train"]
-    if len(sys.argv) == 4 and sys.argv[3] == "train":
-        train(int(sys.argv[1]), int(sys.argv[2]))
-        sys.exit()
+    # argparse lit la commande, convertit les arguments (type=int) et affiche une aide avec -h.
+    # nargs="?" : argument facultatif → "python mybci.py" seul reste valide (mode complet, étape 5.4).
+    parser = argparse.ArgumentParser(description="Interface cerveau-machine : CSP + LDA sur EEGBCI.")
+    parser.add_argument("subject", type=int, nargs="?", help="numéro du sujet (1 à 109)")
+    parser.add_argument("run", type=int, nargs="?", help="run de test (3 à 14)")
+    parser.add_argument("mode", nargs="?", choices=["train", "predict"], help="train ou predict")
+    args = parser.parse_args()
 
-    # Runs 4/8/12 = imagerie motrice poing gauche (T1) / poing droit (T2), environ 45 essais par sujet.
-    runs = [4, 8, 12]
-    subjects = range(1, 11)
-
-    # Un modèle INDÉPENDANT par sujet : chaque cerveau est différent (forme de la tête, position des électrodes,
-    # intensité de l'ERD), un CSP appris sur un sujet ne se transpose pas bien à un autre.
-    subject_scores = []
-    for subject in subjects:
-        X, y = get_data(subject=subject, runs=runs)
-
-        # cross_val_score fait, pour chacun des 10 découpages :
-        #   1. copie neuve du modèle vide
-        #   2. fit sur les 36 essais d'entraînement   ← c'est ici que le modèle apprend
-        #   3. accuracy sur les 9 essais de test (proportion bien classée)
-        # → 10 scores ; le modèle n'a jamais vu ses essais de test (pas de fuite de données).
-        scores = cross_val_score(build_pipeline(), X, y, cv=CV)
-        subject_scores.append(scores.mean())
-        print(f"sujet {subject:3d} : cross_val_score = {scores.mean():.4f}   "
-              f"(min {scores.min():.2f}, max {scores.max():.2f})")
-
-    print(f"\nmoyenne sur {len(subject_scores)} sujets : {np.mean(subject_scores):.4f}")
+    if args.mode == "train":
+        train(args.subject, args.run)
+    elif args.mode == "predict":
+        print("predict : à venir (étape 5.3)")
+    elif args.subject is None:
+        print("mode complet : à venir (étape 5.4)")
+    else:
+        parser.error("donner sujet, run et mode, ex. : python mybci.py 4 14 train")
