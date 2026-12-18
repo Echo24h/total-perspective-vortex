@@ -85,6 +85,10 @@ C'est de là que MNE tire `raw.annotations`, avec les événements T0, T1 et T2.
 
 ## Le dataset EEGBCI (PhysioNet)
 
+Source : <https://physionet.org/content/eegmmidb/1.0.0/> (Schalk et al., 2004, enregistré avec BCI2000).
+Le sens des runs est aussi dans `help(mne.datasets.eegbci.load_data)`.
+
+
 - 109 sujets × 14 runs, un fichier `.edf` par run : `S<sujet>R<run>.edf` (ex. `S004R04.edf`)
 - 64 canaux EEG + 1 canal d'annotations
 - 160 Hz (sauf quelques sujets à 128 Hz : 88, 92, 100)
