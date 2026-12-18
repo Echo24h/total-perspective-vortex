@@ -11,7 +11,7 @@ Chaîne complète :
 Lancer :
     python mybci.py 4 14 train   → entraîne sur les runs 6 et 10 du sujet 4, sauvegarde models/S004_R14.joblib
     python mybci.py 4 14 predict → classe les essais du run 14 avec ce modèle
-    python mybci.py              → (à venir) les 6 expériences sur les 109 sujets
+    python mybci.py              → les 6 expériences sur les 109 sujets
 """
 
 import argparse
@@ -178,6 +178,39 @@ def predict(subject: int, run: int):
     print(f"Accuracy: {correct / len(X):.4f}")
 
 
+
+def evaluate_all():
+    """Mode complet : les 6 expériences × 109 sujets, un modèle neuf par sujet et par expérience.
+
+    Pas de validation croisée ni de sauvegarde : pour chaque sujet, fit sur les runs d'entraînement,
+    score sur les runs de test (train + predict en un seul bloc).
+    """
+    exp_means = []
+    for e, (train_runs, test_runs) in enumerate(EXPERIMENTS):
+        accuracies = []
+        for subject in range(1, 110):
+            # Un fichier absent ou abîmé ne doit pas arrêter les 654 évaluations : on saute ce sujet.
+            try:
+                X_train, y_train = get_data(subject, train_runs)
+                X_test, y_test = get_data(subject, test_runs)
+            except Exception as err:
+                print(f"experiment {e}: subject {subject:03d}: ignoré ({err})")
+                continue
+
+            pipe = build_pipeline()
+            pipe.fit(X_train, y_train)               # apprend sur les runs d'entraînement uniquement
+            acc = pipe.score(X_test, y_test)         # score = predict + proportion de bonnes réponses
+            accuracies.append(acc)
+            print(f"experiment {e}: subject {subject:03d}: accuracy = {acc:.4f}")
+
+        exp_means.append(np.mean(accuracies))
+
+    print("\nMean accuracy of the six different experiments for all 109 subjects:")
+    for e, m in enumerate(exp_means):
+        print(f"experiment {e}:      accuracy = {m:.4f}")
+    print(f"Mean accuracy of {len(exp_means)} experiments: {np.mean(exp_means):.4f}")
+
+
 if __name__ == "__main__":
     mne.set_log_level("WARNING")  # masque les messages d'info de MNE (lecture EDF, filtre, CSP...)
 
@@ -194,6 +227,6 @@ if __name__ == "__main__":
     elif args.mode == "predict":
         predict(args.subject, args.run)
     elif args.subject is None:
-        print("mode complet : à venir (étape 5.4)")
+        evaluate_all()
     else:
         parser.error("donner sujet, run et mode, ex. : python mybci.py 4 14 train")
